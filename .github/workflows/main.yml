@@ -1,0 +1,168 @@
+
+name: Extecha APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodlari indir
+        uses: actions/checkout@v4
+
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK kur
+        uses: android-actions/setup-android@v3
+
+      - name: SDK paketlerini kur
+        run: |
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-34"
+          sdkmanager "build-tools;34.0.0"
+          yes | sdkmanager --licenses
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Android projesini olustur
+        run: |
+          mkdir -p app/src/main/java/com/extecha/app
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = "Extecha"
+          include ":app"
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id "com.android.application" version "8.5.2" apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id "com.android.application"
+          }
+
+          android {
+              namespace "com.extecha.app"
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.extecha.app"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+
+                  ndk {
+                      abiFilters "armeabi-v7a"
+                  }
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <application
+                  android:label="Extecha"
+                  android:theme="@android:style/Theme.Material.Light"
+                  android:allowBackup="false">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/extecha/app/MainActivity.java <<'EOF'
+          package com.extecha.app;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+
+                  LinearLayout l = new LinearLayout(this);
+                  l.setOrientation(LinearLayout.VERTICAL);
+                  l.setPadding(40, 40, 40, 40);
+
+                  TextView t = new TextView(this);
+                  t.setText("Extecha hazir!");
+                  t.setTextSize(24);
+
+                  EditText e = new EditText(this);
+                  e.setHint("Bir sey yaz");
+
+                  Button btn = new Button(this);
+                  btn.setText("Gonder");
+
+                  TextView cevap = new TextView(this);
+                  cevap.setTextSize(18);
+
+                  btn.setOnClickListener(v ->
+                      cevap.setText(
+                          "Extecha: " + e.getText().toString()
+                          + " dedin. VDK-11 yakinda geliyor."
+                      )
+                  );
+
+                  l.addView(t);
+                  l.addView(e);
+                  l.addView(btn);
+                  l.addView(cevap);
+
+                  setContentView(l);
+              }
+          }
+          EOF
+
+      - name: APK derle
+        run: gradle assembleDebug --stacktrace
+
+      - name: APK dosyasini yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: extecha-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
