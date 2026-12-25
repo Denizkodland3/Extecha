@@ -1,8 +1,8 @@
-
 name: Extecha APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -10,33 +10,20 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Kodlari indir
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Java 17 kur
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Android SDK kur
-        uses: android-actions/setup-android@v3
-
-      - name: SDK paketlerini kur
-        run: |
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-34"
-          sdkmanager "build-tools;34.0.0"
-          yes | sdkmanager --licenses
-
-      - name: Gradle kur
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.7
-
-      - name: Android projesini olustur
+      - name: Create Android project
+        shell: bash
         run: |
           mkdir -p app/src/main/java/com/extecha/app
+          mkdir -p app/src/main/res/values
 
           cat > settings.gradle <<'EOF'
           pluginManagement {
@@ -48,6 +35,7 @@ jobs:
           }
 
           dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
                   google()
                   mavenCentral()
@@ -55,54 +43,62 @@ jobs:
           }
 
           rootProject.name = "Extecha"
-          include ":app"
+          include(":app")
           EOF
 
           cat > build.gradle <<'EOF'
           plugins {
-              id "com.android.application" version "8.5.2" apply false
+              id 'com.android.application' version '8.5.2' apply false
           }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
           EOF
 
           cat > app/build.gradle <<'EOF'
           plugins {
-              id "com.android.application"
+              id 'com.android.application'
           }
 
           android {
-              namespace "com.extecha.app"
-              compileSdk 34
+              namespace 'com.extecha.app'
+              compileSdk 35
 
               defaultConfig {
-                  applicationId "com.extecha.app"
-                  minSdk 24
-                  targetSdk 34
+                  applicationId 'com.extecha.app'
+                  minSdk 23
+                  targetSdk 35
                   versionCode 1
-                  versionName "1.0"
+                  versionName '1.0'
 
                   ndk {
-                      abiFilters "armeabi-v7a"
+                      abiFilters 'armeabi-v7a'
                   }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
               }
           }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
               <application
+                  android:allowBackup="true"
                   android:label="Extecha"
-                  android:theme="@android:style/Theme.Material.Light"
-                  android:allowBackup="false">
+                  android:theme="@style/AppTheme">
 
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
 
                       <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
 
                   </activity>
@@ -110,59 +106,87 @@ jobs:
           </manifest>
           EOF
 
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#2962FF</item>
+                  <item name="android:windowLightStatusBar">true</item>
+                  <item name="android:statusBarColor">#FFFFFF</item>
+                  <item name="android:navigationBarColor">#FFFFFF</item>
+              </style>
+          </resources>
+          EOF
+
           cat > app/src/main/java/com/extecha/app/MainActivity.java <<'EOF'
           package com.extecha.app;
 
           import android.app.Activity;
           import android.os.Bundle;
-          import android.widget.*;
+          import android.graphics.Color;
+          import android.view.Gravity;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import android.widget.Toast;
 
           public class MainActivity extends Activity {
 
               @Override
-              protected void onCreate(Bundle b) {
-                  super.onCreate(b);
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
 
-                  LinearLayout l = new LinearLayout(this);
-                  l.setOrientation(LinearLayout.VERTICAL);
-                  l.setPadding(40, 40, 40, 40);
+                  LinearLayout layout = new LinearLayout(this);
+                  layout.setOrientation(LinearLayout.VERTICAL);
+                  layout.setGravity(Gravity.CENTER);
+                  layout.setPadding(32, 32, 32, 32);
+                  layout.setBackgroundColor(Color.WHITE);
 
-                  TextView t = new TextView(this);
-                  t.setText("Extecha hazir!");
-                  t.setTextSize(24);
+                  TextView title = new TextView(this);
+                  title.setText("Extecha");
+                  title.setTextSize(32);
+                  title.setTextColor(Color.BLACK);
+                  title.setGravity(Gravity.CENTER);
 
-                  EditText e = new EditText(this);
-                  e.setHint("Bir sey yaz");
+                  EditText input = new EditText(this);
+                  input.setHint("Mesajınızı yazın...");
+                  input.setTextSize(16);
+                  input.setSingleLine(false);
 
-                  Button btn = new Button(this);
-                  btn.setText("Gonder");
+                  Button send = new Button(this);
+                  send.setText("Gönder");
 
-                  TextView cevap = new TextView(this);
-                  cevap.setTextSize(18);
+                  send.setOnClickListener(v -> {
+                      String message = input.getText().toString().trim();
 
-                  btn.setOnClickListener(v ->
-                      cevap.setText(
-                          "Extecha: " + e.getText().toString()
-                          + " dedin. VDK-11 yakinda geliyor."
-                      )
-                  );
+                      if (message.isEmpty()) {
+                          Toast.makeText(this, "Bir mesaj yazın.", Toast.LENGTH_SHORT).show();
+                      } else {
+                          Toast.makeText(this, "Mesaj: " + message, Toast.LENGTH_SHORT).show();
+                      }
+                  });
 
-                  l.addView(t);
-                  l.addView(e);
-                  l.addView(btn);
-                  l.addView(cevap);
+                  layout.addView(title);
+                  layout.addView(input);
+                  layout.addView(send);
 
-                  setContentView(l);
+                  setContentView(layout);
               }
           }
           EOF
 
-      - name: APK derle
-        run: gradle assembleDebug --stacktrace
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
 
-      - name: APK dosyasini yukle
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: extecha-apk
+          name: Extecha-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
